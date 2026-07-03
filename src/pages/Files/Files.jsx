@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import axios from 'axios';
-import { Folder, File, ChevronLeft, Loader2, X, Orbit, Upload, FolderPlus, Check, Trash2, Square, CheckSquare, Pencil, Menu, Home } from 'lucide-react';
+import { Folder, File, ChevronLeft, Loader2, X, Orbit, Upload, FolderPlus, Check, Trash2, Square, CheckSquare, Pencil, Menu, Home, Globe } from 'lucide-react';
 import FitsViewer from '../../components/FitsViewer';
 
 export default function FileExplorerWithViewer() {
@@ -21,6 +21,7 @@ export default function FileExplorerWithViewer() {
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0); 
   const [selectedFitsUrl, setSelectedFitsUrl] = useState(null);
+  const [imageOnlyMode, setImageOnlyMode] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   
   const [showFolderInput, setShowFolderInput] = useState(false);
@@ -31,6 +32,8 @@ export default function FileExplorerWithViewer() {
   const [selectedItems, setSelectedItems] = useState([]);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [itemsToPurge, setItemsToPurge] = useState([]);
+  const [currentUsername, setCurrentUsername] = useState("");
+  const [canModifyCurrentPath, setCanModifyCurrentPath] = useState(false);
 
   // Helper function to dynamically generate standard headers with the Auth Token
   const getAuthHeaders = () => {
@@ -41,6 +44,69 @@ export default function FileExplorerWithViewer() {
     };
   };
 
+  const getOwnershipFlag = (entity) => {
+    if (!entity || typeof entity !== 'object') return null;
+    const ownershipKeys = ['is_owned_by_user', 'is_owner', 'owned_by_user', 'ownedByUser', 'can_manage', 'canManage'];
+    for (const key of ownershipKeys) {
+      if (typeof entity[key] === 'boolean') return entity[key];
+    }
+    return null;
+  };
+
+  const getOwnerName = (entity) => {
+    if (!entity || typeof entity !== 'object') return "";
+    const ownerKeys = ['owner', 'owner_username', 'ownerUsername', 'created_by', 'createdBy'];
+    for (const key of ownerKeys) {
+      if (typeof entity[key] === 'string' && entity[key].trim()) return entity[key].trim();
+    }
+    return "";
+  };
+
+  const isOwnedByCurrentUser = (item, fallback = false) => {
+    const ownershipFlag = getOwnershipFlag(item);
+    if (typeof ownershipFlag === 'boolean') return ownershipFlag;
+
+    const ownerName = getOwnerName(item);
+    if (ownerName && currentUsername) return ownerName === currentUsername;
+
+    if (item?.type === 'file' && typeof item?.path === 'string' && currentUsername) {
+      return item.path.startsWith(`Users/${currentUsername}/`);
+    }
+
+    return fallback;
+  };
+
+  async function fetchCurrentUser() {
+    const token = localStorage.getItem('authToken');
+    if (!token) {
+      setCurrentUsername("");
+      return;
+    }
+
+    const userEndpoints = [
+      `${BACKEND_URL}/auth/user/`,
+      `${BACKEND_URL}/api/auth/user/`
+    ];
+
+    for (const endpoint of userEndpoints) {
+      try {
+        const response = await axios.get(endpoint, { headers: getAuthHeaders() });
+        const username = response.data?.username || "";
+        if (username) {
+          setCurrentUsername(username);
+          return;
+        }
+      } catch (error) {
+        const statusCode = error.response?.status;
+        if (statusCode === 401 || statusCode === 404) {
+          continue;
+        }
+        console.error("Failed to resolve current user identity:", error);
+        return;
+      }
+    }
+  }
+
   // Boot back to dashboard if URL params are wiped manually
   useEffect(() => {
     if (!activePathString || activePathString.trim() === "") {
@@ -48,28 +114,53 @@ export default function FileExplorerWithViewer() {
     }
   }, [activePathString, navigate]);
 
+  useEffect(() => {
+    fetchCurrentUser();
+  }, []);
+
   async function getFilesFromPath() {
     if (!activePathString) return;
     setLoading(true);
     try {
       let result = await axios.post(
         `${BACKEND_URL}/getfolder/`, 
-        { "path_string": activePathString },
+        { "path_string": activePathString, file_name: activeFileParam || null },
         { headers: getAuthHeaders() }
       );
       const activeFiles = result.data.items || [];
       setFiles(activeFiles);
       setCurrentFolderId(result.data.current_folder_id);
 
+      const folderNode = result.data.current_folder || result.data.folder || result.data.currentFolder;
+      const folderOwnershipFlag = getOwnershipFlag(folderNode) ?? getOwnershipFlag(result.data);
+      const folderOwnerName = getOwnerName(folderNode) || getOwnerName(result.data);
+      if (typeof folderOwnershipFlag === 'boolean') {
+        setCanModifyCurrentPath(folderOwnershipFlag);
+      } else if (folderOwnerName && currentUsername) {
+        setCanModifyCurrentPath(folderOwnerName === currentUsername);
+      } else {
+        setCanModifyCurrentPath(false);
+      }
+
       // Deep linking alignment logic
       if (activeFileParam) {
-        const matchingFile = activeFiles.find(f => f.name === activeFileParam);
-        if (matchingFile) {
+        const matchingFile = activeFiles.find(f => f.name === activeFileParam) || result.data.selected_file;
+        if (matchingFile?.link) {
           setSelectedFitsUrl(matchingFile.link);
-          if (window.innerWidth < 1024) setSidebarOpen(false);
+          const folderIsPublic = Boolean(folderNode?.public);
+          const fileIsPublic = Boolean(matchingFile.public);
+          const viewingAsNonOwner = !isOwnedByCurrentUser(matchingFile, false);
+          const forceImageOnly = fileIsPublic && !folderIsPublic && viewingAsNonOwner;
+          setImageOnlyMode(forceImageOnly);
+
+          if (window.innerWidth < 1024 || forceImageOnly) setSidebarOpen(false);
+        } else {
+          setSelectedFitsUrl(null);
+          setImageOnlyMode(false);
         }
       } else {
         setSelectedFitsUrl(null);
+        setImageOnlyMode(false);
       }
     } catch (error) {
       console.error("Failed to load folder contents:", error);
@@ -128,22 +219,30 @@ export default function FileExplorerWithViewer() {
 
   function toggleSelectItem(e, item) {
     e.stopPropagation(); 
+    if (!isOwnedByCurrentUser(item)) return;
     const isSelected = selectedItems.some(i => i.id === item.id);
     setSelectedItems(isSelected ? selectedItems.filter(i => i.id !== item.id) : [...selectedItems, item]);
   }
 
   function toggleSelectAll() {
-    setSelectedItems(selectedItems.length === files.length ? [] : files);
+    const ownedItems = files.filter(item => isOwnedByCurrentUser(item));
+    setSelectedItems(selectedItems.length === ownedItems.length ? [] : ownedItems);
   }
 
   function startRenameMode(e, item) {
     e.stopPropagation();
+    if (!isOwnedByCurrentUser(item)) return;
     setEditingItemId(item.id);
     setRenameValue(item.name);
   }
 
   async function handleRenameSubmit(e, item) {
     e.stopPropagation();
+    if (!isOwnedByCurrentUser(item)) {
+      alert("You can only rename items you own.");
+      setEditingItemId(null);
+      return;
+    }
     if (!renameValue.trim() || renameValue.trim() === item.name) {
       setEditingItemId(null);
       return;
@@ -190,6 +289,11 @@ export default function FileExplorerWithViewer() {
   async function handleUpload(e) {
     const file = e.target.files[0];
     if (!file) return;
+    if (!canModifyCurrentPath) {
+      alert("You can only upload into folders you own.");
+      e.target.value = null;
+      return;
+    }
 
     setUploading(true);
     setUploadProgress(0); 
@@ -260,6 +364,14 @@ export default function FileExplorerWithViewer() {
   }
 
   async function executeBulkDelete() {
+    const hasNonOwnedItems = itemsToPurge.some(item => !isOwnedByCurrentUser(item));
+    if (hasNonOwnedItems) {
+      alert("You can only remove items you own.");
+      setShowDeleteModal(false);
+      setItemsToPurge([]);
+      return;
+    }
+
     setShowDeleteModal(false);
     setLoading(true);
     try {
@@ -272,13 +384,65 @@ export default function FileExplorerWithViewer() {
         setSearchParams({ path: activePathString });
       }
       setSelectedItems([]);
-      itemsToPurge([]);
+      setItemsToPurge([]);
       await getFilesFromPath();
     } catch (error) {
       console.error(error);
     } finally {
       setLoading(false);
     }
+  }
+
+  const publishableSelectedItems = selectedItems.filter(
+    (item) => isOwnedByCurrentUser(item) && !item.public
+  );
+  const privatizableSelectedItems = selectedItems.filter(
+    (item) => isOwnedByCurrentUser(item) && item.public
+  );
+
+  async function setItemsVisibility(items, makePublic) {
+    if (!items.length) return;
+    setLoading(true);
+    try {
+      for (const item of items) {
+        await axios.post(
+          `${BACKEND_URL}/publishitem/`,
+          { id: item.id, public: makePublic },
+          { headers: getAuthHeaders() }
+        );
+      }
+      await getFilesFromPath();
+    } catch (error) {
+      alert(error.response?.data?.error || "Failed to update visibility.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleSetItemVisibility(e, item, makePublic) {
+    e.stopPropagation();
+    if (!isOwnedByCurrentUser(item)) {
+      alert("You can only change visibility for items you own.");
+      return;
+    }
+    if (Boolean(item.public) === makePublic) return;
+    await setItemsVisibility([item], makePublic);
+  }
+
+  async function handleBulkPublish() {
+    if (!publishableSelectedItems.length) {
+      alert("Select at least one owned private item to make public.");
+      return;
+    }
+    await setItemsVisibility(publishableSelectedItems, true);
+  }
+
+  async function handleBulkMakePrivate() {
+    if (!privatizableSelectedItems.length) {
+      alert("Select at least one owned public item to make private.");
+      return;
+    }
+    await setItemsVisibility(privatizableSelectedItems, false);
   }
 
   function handleFileClick(file) {
@@ -291,19 +455,23 @@ export default function FileExplorerWithViewer() {
 
   function handleCloseFile() {
     setSearchParams({ path: activePathString });
+    setImageOnlyMode(false);
     setSidebarOpen(true);
   }
 
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-black text-white font-mono select-none relative">
       <div className={`w-full h-full grid transition-all duration-300 ${
-        selectedFitsUrl 
-          ? sidebarOpen ? 'grid-cols-1 lg:grid-cols-[22rem_1fr] xl:grid-cols-[26rem_1fr]' : 'grid-cols-1 lg:grid-cols-[0px_1fr]'
+        selectedFitsUrl
+          ? (imageOnlyMode
+            ? 'grid-cols-1'
+            : (sidebarOpen ? 'grid-cols-1 lg:grid-cols-[22rem_1fr] xl:grid-cols-[26rem_1fr]' : 'grid-cols-1 lg:grid-cols-[0px_1fr]'))
           : 'grid-cols-1'
       }`}>
         
         {/* Left Side: Explorer List */}
         <div className={`flex flex-col h-full bg-black border-neutral-900 overflow-hidden transition-all duration-300 ${
+          imageOnlyMode ? 'hidden' :
           selectedFitsUrl && !sidebarOpen ? 'pointer-events-none opacity-0 invisible lg:visible lg:opacity-100' : 'opacity-100 visible'
         } ${selectedFitsUrl ? 'border-r' : ''}`}>
           
@@ -329,6 +497,22 @@ export default function FileExplorerWithViewer() {
               ) : <div />}
 
               <div className="flex items-center gap-2 ml-auto sm:ml-0">
+                {publishableSelectedItems.length > 0 && (
+                  <button
+                    onClick={(e) => { e.stopPropagation(); handleBulkPublish(); }}
+                    className="flex items-center gap-1.5 px-2.5 py-1.5 border border-emerald-900 bg-emerald-950/20 text-emerald-400 rounded text-xs transition hover:bg-emerald-900 hover:text-white"
+                  >
+                    <Globe size={14} /> Make Public ({publishableSelectedItems.length})
+                  </button>
+                )}
+                {privatizableSelectedItems.length > 0 && (
+                  <button
+                    onClick={(e) => { e.stopPropagation(); handleBulkMakePrivate(); }}
+                    className="flex items-center gap-1.5 px-2.5 py-1.5 border border-amber-900 bg-amber-950/20 text-amber-400 rounded text-xs transition hover:bg-amber-900 hover:text-white"
+                  >
+                    <Globe size={14} /> Make Private ({privatizableSelectedItems.length})
+                  </button>
+                )}
                 {selectedItems.length > 0 && (
                   <button onClick={(e) => { e.stopPropagation(); setItemsToPurge(selectedItems); setShowDeleteModal(true); }} className="flex items-center gap-1.5 px-2.5 py-1.5 border border-red-900 bg-red-950/20 text-red-400 rounded text-xs transition hover:bg-red-900 hover:text-white">
                     <Trash2 size={14} /> Delete ({selectedItems.length})
@@ -351,10 +535,10 @@ export default function FileExplorerWithViewer() {
                   </button>
                 )}
 
-                <label className={`flex items-center gap-1.5 px-2.5 py-1.5 border border-neutral-900 bg-black rounded text-xs transition ${uploading ? 'border-neutral-700 text-neutral-400 pointer-events-none' : 'hover:bg-white hover:text-black cursor-pointer'} ${loading && !uploading ? 'opacity-40 pointer-events-none' : ''}`}>
+                <label className={`flex items-center gap-1.5 px-2.5 py-1.5 border border-neutral-900 bg-black rounded text-xs transition ${uploading ? 'border-neutral-700 text-neutral-400 pointer-events-none' : 'hover:bg-white hover:text-black cursor-pointer'} ${loading && !uploading ? 'opacity-40 pointer-events-none' : ''} ${!canModifyCurrentPath ? 'opacity-40 pointer-events-none' : ''}`}>
                   <Upload size={14} className={uploading ? 'animate-pulse text-neutral-400' : ''} />
                   <span>{uploading ? `Uploading ${uploadProgress}%` : 'Upload'}</span>
-                  <input type="file" className="hidden" onChange={handleUpload} disabled={uploading || loading} />
+                  <input type="file" className="hidden" onChange={handleUpload} disabled={uploading || loading || !canModifyCurrentPath} />
                 </label>
               </div>
             </div>
@@ -371,7 +555,7 @@ export default function FileExplorerWithViewer() {
           {files.length > 0 && (
             <div className="px-7 sm:px-9 pt-4 flex items-center justify-between text-[11px] text-neutral-600">
               <button onClick={toggleSelectAll} className="hover:text-white transition flex items-center gap-1.5">
-                {selectedItems.length === files.length ? <CheckSquare size={12} /> : <Square size={12} />} Select all
+                {selectedItems.length === files.filter(item => isOwnedByCurrentUser(item)).length ? <CheckSquare size={12} /> : <Square size={12} />} Select all owned
               </button>
               {loading && <Loader2 size={12} className="animate-spin text-neutral-400" />}
             </div>
@@ -381,8 +565,10 @@ export default function FileExplorerWithViewer() {
             {files.map((el, idx) => {
               const isFolder = el.type === 'folder';
               const isFits = el.name.toLowerCase().endsWith('.fits');
+              const isOwned = isOwnedByCurrentUser(el);
               const isChecked = selectedItems.some(i => i.id === el.id);
               const isEditingThis = editingItemId === el.id;
+              const isPublic = Boolean(el.public);
               
               return (
                 <div 
@@ -390,7 +576,7 @@ export default function FileExplorerWithViewer() {
                   onClick={() => isFolder ? navigateToFolder(el.id, el.name) : handleFileClick(el)}
                 >
                   <div className="flex items-center gap-3 min-w-0 flex-1">
-                    <div onClick={(e) => toggleSelectItem(e, el)} className="text-neutral-700 hover:text-neutral-400 transition">
+                    <div onClick={(e) => toggleSelectItem(e, el)} className={`text-neutral-700 transition ${isOwned ? 'hover:text-neutral-400' : 'opacity-30 cursor-not-allowed'}`}>
                       {isChecked ? <CheckSquare size={14} className="text-white" /> : <Square size={14} className="opacity-40 group-hover:opacity-100" />}
                     </div>
                     {isFolder ? <Folder size={15} className="text-neutral-500 shrink-0" /> : <File size={15} className="text-neutral-600 shrink-0" />}
@@ -405,16 +591,50 @@ export default function FileExplorerWithViewer() {
                         <button onClick={(e) => handleRenameSubmit(e, el)} className="p-1 text-green-500 border-l border-neutral-800 hover:bg-neutral-900"><Check size={10} /></button>
                       </div>
                     ) : (
-                      <span className="text-xs tracking-wide truncate pr-2">{el.name}</span>
+                      <div className="flex items-center gap-2 min-w-0 pr-2">
+                        <span className="text-xs tracking-wide truncate">{el.name}</span>
+                        {isPublic && (
+                          <span className="px-1.5 py-0.5 text-[9px] font-bold tracking-wider border border-emerald-900 text-emerald-400 bg-emerald-950/20 rounded">
+                            PUBLIC
+                          </span>
+                        )}
+                      </div>
                     )}
                   </div>
-                  
+                   
                   <div className="flex items-center gap-2">
                     {isFits && !isEditingThis && <Orbit size={11} className="text-neutral-700 group-hover:text-white transition group-hover:animate-spin" style={{ animationDuration: '8s' }} />}
                     {!isEditingThis && (
-                      <div className="flex items-center opacity-0 group-hover:opacity-100 transition duration-150">
-                        <button onClick={(e) => startRenameMode(e, el)} className="p-1 text-neutral-700 hover:text-white rounded"><Pencil size={11} /></button>
-                        <button onClick={(e) => { e.stopPropagation(); setItemsToPurge([el]); setShowDeleteModal(true); }} className="p-1 text-neutral-700 hover:text-red-500 rounded"><Trash2 size={12} /></button>
+                      <div className="flex items-center transition duration-150">
+                        <button
+                          onClick={(e) => handleSetItemVisibility(e, el, !isPublic)}
+                          disabled={!isOwned}
+                          title={isPublic ? "Make private" : "Make public"}
+                          className={`flex items-center gap-1 px-2 py-1 rounded text-[10px] border ${
+                            isOwned
+                              ? isPublic
+                                ? 'text-amber-400 border-amber-900 bg-amber-950/20 hover:bg-amber-900 hover:text-white'
+                                : 'text-emerald-400 border-emerald-900 bg-emerald-950/20 hover:bg-emerald-900 hover:text-white'
+                              : 'text-neutral-700 border-neutral-900 cursor-not-allowed'
+                          }`}
+                        >
+                          <Globe size={11} />
+                          <span>{isPublic ? 'Make Private' : 'Make Public'}</span>
+                        </button>
+                        <button
+                          onClick={(e) => startRenameMode(e, el)}
+                          disabled={!isOwned}
+                          className={`p-1 rounded ${isOwned ? 'text-neutral-700 hover:text-white' : 'text-neutral-800 cursor-not-allowed'}`}
+                        >
+                          <Pencil size={11} />
+                        </button>
+                        <button
+                          onClick={(e) => { e.stopPropagation(); if (!isOwned) return; setItemsToPurge([el]); setShowDeleteModal(true); }}
+                          disabled={!isOwned}
+                          className={`p-1 rounded ${isOwned ? 'text-neutral-700 hover:text-red-500' : 'text-neutral-800 cursor-not-allowed'}`}
+                        >
+                          <Trash2 size={12} />
+                        </button>
                       </div>
                     )}
                   </div>
@@ -437,25 +657,29 @@ export default function FileExplorerWithViewer() {
             className="h-full relative bg-neutral-950 flex flex-col min-w-0 overflow-hidden w-full"
           >
             {/* Control Toggle Overlay Buttons */}
-            <div className="absolute top-4 left-4 z-50 flex items-center gap-2">
-              <button 
-                className="flex items-center justify-center border border-neutral-900 bg-black/60 text-neutral-400 p-2 rounded backdrop-blur-md transition hover:text-white hover:bg-black" 
-                onClick={() => setSidebarOpen(!sidebarOpen)}
-                title="Toggle Sidebar"
-              >
-                <Menu size={14} />
-              </button>
-            </div>
+            {!imageOnlyMode && (
+              <div className="absolute top-4 left-4 z-50 flex items-center gap-2">
+                <button 
+                  className="flex items-center justify-center border border-neutral-900 bg-black/60 text-neutral-400 p-2 rounded backdrop-blur-md transition hover:text-white hover:bg-black" 
+                  onClick={() => setSidebarOpen(!sidebarOpen)}
+                  title="Toggle Sidebar"
+                >
+                  <Menu size={14} />
+                </button>
+              </div>
+            )}
 
-            <button 
-              className="absolute top-4 right-4 z-50 flex items-center justify-center border border-neutral-900 bg-black/60 text-neutral-400 p-2 rounded backdrop-blur-md transition hover:text-white hover:bg-black" 
-              onClick={handleCloseFile}
-            >
-              <X size={14} />
-            </button>
+            {!imageOnlyMode && (
+              <button 
+                className="absolute top-4 right-4 z-50 flex items-center justify-center border border-neutral-900 bg-black/60 text-neutral-400 p-2 rounded backdrop-blur-md transition hover:text-white hover:bg-black" 
+                onClick={handleCloseFile}
+              >
+                <X size={14} />
+              </button>
+            )}
             
             {/* Safety Padding Wrapper */}
-            <div className="w-full h-full overflow-hidden flex items-center justify-center bg-black pl-14 pt-14 pr-14 pb-4">
+            <div className={`w-full h-full overflow-hidden flex items-center justify-center bg-black ${imageOnlyMode ? 'p-0' : 'pl-14 pt-14 pr-14 pb-4'}`}>
               <FitsViewer bucketUrl={selectedFitsUrl} filename={activeFileParam} />
             </div>
           </div>
