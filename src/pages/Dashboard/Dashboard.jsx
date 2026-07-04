@@ -4,7 +4,7 @@ import axios from 'axios';
 import { Folder, Plus, Loader2, Library, ChevronRight, X, Check } from 'lucide-react';
 
 export default function ProjectDashboard() {
-  const BACKEND_URL = "http://localhost:8000/api";
+  const BACKEND_URL = "https://stellardrive-api.up.railway.app/api";
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
 

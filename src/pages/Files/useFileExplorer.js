@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 
-const BACKEND_URL = "http://localhost:8000/api";
+const BACKEND_URL = "https://stellardrive-api.up.railway.app/api";
 
 export function useFileExplorer() {
   const [searchParams, setSearchParams] = useSearchParams();

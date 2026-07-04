@@ -6,8 +6,8 @@ const GoogleLogin = () => {
   const [userToken, setUserToken] = useState(null);
 
   const CLIENT_ID = "263707866244-lmna5vub96ac8t6fcqp4rb5v78v97iah.apps.googleusercontent.com";
-  const REDIRECT_URI = "http://localhost:5173"; 
-  const BACKEND_API_URL = "http://localhost:8000/api/auth/google/";
+  const REDIRECT_URI = "https://stellardrive.up.railway.app"; 
+  const BACKEND_API_URL = "https://stellardrive-api.up.railway.app/api/auth/google/";
 
   const handleGoogleLogin = () => {
     const googleAuthUrl = `https://accounts.google.com/o/oauth2/v2/auth?` +
