@@ -2,7 +2,7 @@ import React from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import Dashboard from './pages/Dashboard/Dashboard';
 import Files from './pages/Files/Files';
-import GoogleLogin from './pages/login/GoogleLogin';
+import GoogleLogin from './pages/Login/GoogleLogin';
 
 export default function App() {
   return (
