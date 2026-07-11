@@ -498,12 +498,12 @@ export function useFileExplorer() {
       return;
     }
     if (!item.public) {
-      alert("Make this file public before sharing it on Discord.");
+      alert("Make this file public before sharing.");
       return;
     }
     try {
       await navigator.clipboard.writeText(item.share_link);
-      alert("Discord-ready share link copied.");
+      alert("Share link copied.");
     } catch (error) {
       console.error("Clipboard write failed:", error);
       alert("Could not copy link. Please copy it manually from your browser address bar.");
