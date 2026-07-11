@@ -26,6 +26,7 @@ export default function FileList({
   draggingItem,
   setDraggingItem,
   handleMoveItem,
+  handleCopyShareLink,
 }) {
   const [contextMenu, setContextMenu] = useState(null);
   const [parentDropOver, setParentDropOver] = useState(false);
@@ -148,6 +149,7 @@ export default function FileList({
           onRename={handleContextRename}
           onToggleVisibility={handleContextVisibility}
           onDelete={handleContextDelete}
+          onCopyShareLink={handleCopyShareLink}
         />
       )}
     </>

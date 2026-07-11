@@ -492,6 +492,24 @@ export function useFileExplorer() {
     }
   }
 
+  async function handleCopyShareLink(item) {
+    if (!item?.share_link) {
+      alert("Share link is unavailable for this item.");
+      return;
+    }
+    if (!item.public) {
+      alert("Make this file public before sharing it on Discord.");
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(item.share_link);
+      alert("Discord-ready share link copied.");
+    } catch (error) {
+      console.error("Clipboard write failed:", error);
+      alert("Could not copy link. Please copy it manually from your browser address bar.");
+    }
+  }
+
   function handleFileClick(file) {
     if (loading || uploading || editingItemId) return;
     if (file.name.toLowerCase().endsWith('.fits')) {
@@ -565,5 +583,6 @@ export function useFileExplorer() {
     handleFileClick,
     handleCloseFile,
     handleMoveItem,
+    handleCopyShareLink,
   };
 }

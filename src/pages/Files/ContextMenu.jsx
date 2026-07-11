@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { Pencil, Globe, Trash2 } from 'lucide-react';
+import { Pencil, Globe, Link, Trash2 } from 'lucide-react';
 
 export default function ContextMenu({
   item,
@@ -10,6 +10,7 @@ export default function ContextMenu({
   onRename,
   onToggleVisibility,
   onDelete,
+  onCopyShareLink,
 }) {
   const menuRef = useRef(null);
   const isPublic = Boolean(item?.public);
@@ -101,6 +102,13 @@ export default function ContextMenu({
           />
         )
       )}
+
+      <Option
+        icon={Link}
+        label="Copy Share Link"
+        disabled={item.type !== 'file'}
+        onClick={() => onCopyShareLink(item)}
+      />
 
       <div className="my-1 border-t border-neutral-800" />
 

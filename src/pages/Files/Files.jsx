@@ -57,6 +57,7 @@ export default function FileExplorerWithViewer() {
     handleFileClick,
     handleCloseFile,
     handleMoveItem,
+    handleCopyShareLink,
   } = useFileExplorer();
 
   return (
@@ -138,6 +139,7 @@ export default function FileExplorerWithViewer() {
             draggingItem={draggingItem}
             setDraggingItem={setDraggingItem}
             handleMoveItem={handleMoveItem}
+            handleCopyShareLink={handleCopyShareLink}
           />
         </div>
 
