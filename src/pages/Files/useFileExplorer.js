@@ -19,6 +19,7 @@ export function useFileExplorer() {
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [selectedFitsUrl, setSelectedFitsUrl] = useState(null);
+  const [selectedFitsDownloadUrl, setSelectedFitsDownloadUrl] = useState(null);
   const [imageOnlyMode, setImageOnlyMode] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(true);
 
@@ -147,6 +148,7 @@ export function useFileExplorer() {
         const matchingFile = activeFiles.find(f => f.name === activeFileParam) || result.data.selected_file;
         if (matchingFile?.link) {
           setSelectedFitsUrl(matchingFile.link);
+          setSelectedFitsDownloadUrl(matchingFile.download_link || matchingFile.link);
           const folderIsPublic = Boolean(folderNode?.public);
           const fileIsPublic = Boolean(matchingFile.public);
           const viewingAsNonOwner = !isOwnedByCurrentUser(matchingFile, false);
@@ -156,10 +158,12 @@ export function useFileExplorer() {
           if (window.innerWidth < 1024 || forceImageOnly) setSidebarOpen(false);
         } else {
           setSelectedFitsUrl(null);
+          setSelectedFitsDownloadUrl(null);
           setImageOnlyMode(false);
         }
       } else {
         setSelectedFitsUrl(null);
+        setSelectedFitsDownloadUrl(null);
         setImageOnlyMode(false);
       }
     } catch (error) {
@@ -204,6 +208,32 @@ export function useFileExplorer() {
     setEditingItemId(null);
     setRenameValue("");
     setSelectedItems([]);
+  }
+
+  function triggerBrowserDownload(blob, fileName) {
+    const tempUrl = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = tempUrl;
+    anchor.download = fileName;
+    document.body.appendChild(anchor);
+    anchor.click();
+    document.body.removeChild(anchor);
+    URL.revokeObjectURL(tempUrl);
+  }
+
+  async function downloadFileThroughApi(file) {
+    const targetUrl = file.download_link || file.link;
+    if (!targetUrl) return;
+    try {
+      const response = await axios.get(targetUrl, {
+        headers: getAuthHeaders(),
+        responseType: 'blob',
+      });
+      triggerBrowserDownload(response.data, file.name);
+    } catch (error) {
+      console.error("Download failed:", error);
+      alert(error.response?.data?.error || "Failed to download file.");
+    }
   }
 
   useEffect(() => {
@@ -467,12 +497,15 @@ export function useFileExplorer() {
     if (file.name.toLowerCase().endsWith('.fits')) {
       setSearchParams({ path: activePathString, file: file.name });
       if (window.innerWidth < 1024) setSidebarOpen(false);
+      return;
     }
+    downloadFileThroughApi(file);
   }
 
   function handleCloseFile() {
     setSearchParams({ path: activePathString });
     setImageOnlyMode(false);
+    setSelectedFitsDownloadUrl(null);
     setSidebarOpen(true);
   }
 
@@ -488,6 +521,7 @@ export function useFileExplorer() {
     uploading,
     uploadProgress,
     selectedFitsUrl,
+    selectedFitsDownloadUrl,
     imageOnlyMode,
     sidebarOpen,
     setSidebarOpen,

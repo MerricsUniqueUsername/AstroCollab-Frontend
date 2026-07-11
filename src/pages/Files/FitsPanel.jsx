@@ -4,6 +4,7 @@ import FitsViewer from '../../components/FitsViewer';
 
 export default function FitsPanel({
   selectedFitsUrl,
+  selectedFitsDownloadUrl,
   imageOnlyMode,
   sidebarOpen,
   setSidebarOpen,
@@ -39,7 +40,7 @@ export default function FitsPanel({
       )}
 
       <div className={`w-full h-full overflow-hidden flex items-center justify-center bg-black ${imageOnlyMode ? 'p-0' : 'pl-14 pt-14 pr-14 pb-4'}`}>
-        <FitsViewer bucketUrl={selectedFitsUrl} filename={activeFileParam} />
+        <FitsViewer bucketUrl={selectedFitsUrl} downloadUrl={selectedFitsDownloadUrl} filename={activeFileParam} />
       </div>
     </div>
   );

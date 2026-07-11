@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Folder, File, Orbit, Check, Square, CheckSquare } from 'lucide-react';
+import { Folder, File, Orbit, Check, Square, CheckSquare, Download } from 'lucide-react';
 
 export default function FileListItem({
   el,
@@ -118,6 +118,12 @@ export default function FileListItem({
             {isPublic && isOwned && (
               <span className="px-1.5 py-0.5 text-[9px] font-bold tracking-wider border border-emerald-900 text-emerald-400 bg-emerald-950/20 rounded">
                 PUBLIC
+              </span>
+            )}
+            {!isFolder && isOwned && (
+              <span className="px-1.5 py-0.5 text-[9px] tracking-wide border border-neutral-800 text-neutral-400 bg-neutral-950/40 rounded inline-flex items-center gap-1">
+                <Download size={9} />
+                {Number(el.download_count || 0)}
               </span>
             )}
           </div>

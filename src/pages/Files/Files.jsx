@@ -17,6 +17,7 @@ export default function FileExplorerWithViewer() {
     uploading,
     uploadProgress,
     selectedFitsUrl,
+    selectedFitsDownloadUrl,
     imageOnlyMode,
     sidebarOpen,
     setSidebarOpen,
@@ -142,6 +143,7 @@ export default function FileExplorerWithViewer() {
 
         <FitsPanel
           selectedFitsUrl={selectedFitsUrl}
+          selectedFitsDownloadUrl={selectedFitsDownloadUrl}
           imageOnlyMode={imageOnlyMode}
           sidebarOpen={sidebarOpen}
           setSidebarOpen={setSidebarOpen}

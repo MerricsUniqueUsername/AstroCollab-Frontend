@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Loader2, Download, ZoomIn, ZoomOut } from 'lucide-react';
 
-export default function FitsViewer({ bucketUrl, filename, fileName }) {
+export default function FitsViewer({ bucketUrl, downloadUrl, filename, fileName }) {
   const activeName = filename || fileName || "UNKNOWN_TARGET.FITS";
 
   // Component States
@@ -118,7 +118,8 @@ export default function FitsViewer({ bucketUrl, filename, fileName }) {
   }, [previewUrl]);
 
   const downloadOriginalFits = async () => {
-    if (!bucketUrl) return;
+    const targetUrl = downloadUrl || bucketUrl;
+    if (!targetUrl) return;
 
     // File System Access API: show save dialog immediately, then stream into the chosen file
     if (window.showSaveFilePicker) {
@@ -135,7 +136,7 @@ export default function FitsViewer({ bucketUrl, filename, fileName }) {
 
       try {
         setDownloadProgress(0);
-        const response = await fetch(bucketUrl);
+        const response = await fetch(targetUrl);
         if (!response.ok) throw new Error('Fetch failed');
 
         const contentLength = parseInt(response.headers.get('Content-Length') || '0', 10);
@@ -167,7 +168,7 @@ export default function FitsViewer({ bucketUrl, filename, fileName }) {
     // Fallback for browsers without File System Access API (Firefox, Safari)
     try {
       setDownloadProgress(0);
-      const response = await fetch(bucketUrl);
+      const response = await fetch(targetUrl);
       if (!response.ok) throw new Error('Fetch failed');
 
       const contentLength = parseInt(response.headers.get('Content-Length') || '0', 10);
