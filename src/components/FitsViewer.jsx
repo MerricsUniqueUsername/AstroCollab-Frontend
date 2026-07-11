@@ -30,6 +30,14 @@ export default function FitsViewer({ bucketUrl, downloadUrl, filename, fileName 
 
   const previewUrl = getPreviewUrl(bucketUrl);
 
+  const getDownloadRequestInit = (targetUrl) => {
+    const authToken = localStorage.getItem('authToken');
+    if (!authToken) return {};
+    const isApiDownload = targetUrl.includes('stellardrive-api.up.railway.app') || targetUrl.startsWith('/api/');
+    if (!isApiDownload) return {};
+    return { headers: { Authorization: `Token ${authToken}` } };
+  };
+
   /**
    * Fast structural scan matching over binary array buffers to decode embedded comment structures
    */
@@ -136,7 +144,7 @@ export default function FitsViewer({ bucketUrl, downloadUrl, filename, fileName 
 
       try {
         setDownloadProgress(0);
-        const response = await fetch(targetUrl);
+        const response = await fetch(targetUrl, getDownloadRequestInit(targetUrl));
         if (!response.ok) throw new Error('Fetch failed');
 
         const contentLength = parseInt(response.headers.get('Content-Length') || '0', 10);
@@ -168,7 +176,7 @@ export default function FitsViewer({ bucketUrl, downloadUrl, filename, fileName 
     // Fallback for browsers without File System Access API (Firefox, Safari)
     try {
       setDownloadProgress(0);
-      const response = await fetch(targetUrl);
+      const response = await fetch(targetUrl, getDownloadRequestInit(targetUrl));
       if (!response.ok) throw new Error('Fetch failed');
 
       const contentLength = parseInt(response.headers.get('Content-Length') || '0', 10);
